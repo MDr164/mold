@@ -42,6 +42,18 @@ elif [ "$TRIPLE" = powerpc64le-linux-gnu -a "$CPU" = power10 ]; then
   OBJCOPY="$TRIPLE-objcopy"
   STRIP="$TRIPLE-strip"
   QEMU="qemu-ppc64le -L /usr/$TRIPLE -cpu power10"
+elif [ "$TRIPLE" = m68k-linux-gnu -a -n "$CPU" ]; then
+  # ColdFire V1 (ISA_A): same toolchain as m68k but with -mcpu=<CPU> (e.g. 5206).
+  MACHINE=m68k
+  TESTDIR=out/test/m68kcfv1
+  CC="${TEST_CC:-$TRIPLE-gcc} -mcpu=$CPU"
+  CXX="${TEST_CXX:-$TRIPLE-g++} -mcpu=$CPU"
+  GCC="${TEST_GCC:-$TRIPLE-gcc} -mcpu=$CPU"
+  GXX="${TEST_GXX:-$TRIPLE-g++} -mcpu=$CPU"
+  OBJDUMP="$TRIPLE-objdump"
+  OBJCOPY="$TRIPLE-objcopy"
+  STRIP="$TRIPLE-strip"
+  QEMU="qemu-m68k -L /usr/$TRIPLE"
 else
   MACHINE=$(canonical_name $(echo $TRIPLE | sed 's/-.*//'))
   TESTDIR=out/test/$MACHINE

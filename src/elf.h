@@ -25,6 +25,7 @@ struct PPC64V2;
 struct S390X;
 struct SPARC64;
 struct M68K;
+struct M68KCFv1;
 struct SH4LE;
 struct SH4BE;
 struct LOONGARCH64;
@@ -373,6 +374,28 @@ enum : u32 {
   EF_ARM_ABI_FLOAT_HARD = 0x400,
   EF_ARM_BE8 = 0x800000,
   EF_ARM_EABI_VER5 = 0x5000000,
+};
+
+enum : u32 {
+  EF_M68K_CPU32          = 0x00810000,
+  EF_M68K_M68000         = 0x01000000,
+  EF_M68K_FIDO           = 0x02000000,
+  EF_M68K_CFV4E          = 0x00008000,
+  EF_M68K_ARCH_MASK      = 0x03818000,
+  EF_M68K_CF_ISA_MASK    = 0x0f,
+  EF_M68K_CF_ISA_A_NODIV = 0x01,
+  EF_M68K_CF_ISA_A       = 0x02,
+  EF_M68K_CF_ISA_A_PLUS  = 0x03,
+  EF_M68K_CF_ISA_B_NOUSP = 0x04,
+  EF_M68K_CF_ISA_B       = 0x05,
+  EF_M68K_CF_ISA_C       = 0x06,
+  EF_M68K_CF_ISA_C_NODIV = 0x07,
+  EF_M68K_CF_MAC_MASK    = 0x30,
+  EF_M68K_CF_MAC         = 0x10,
+  EF_M68K_CF_EMAC        = 0x20,
+  EF_M68K_CF_EMAC_B      = 0x30,
+  EF_M68K_CF_FLOAT       = 0x40,
+  EF_M68K_CF_MASK        = 0xff,
 };
 
 enum : u32 {
@@ -1836,7 +1859,8 @@ template <typename E> concept is_ppc64v1 = std::same_as<E, PPC64V1>;
 template <typename E> concept is_ppc64v2 = std::same_as<E, PPC64V2>;
 template <typename E> concept is_s390x = std::same_as<E, S390X>;
 template <typename E> concept is_sparc64 = std::same_as<E, SPARC64>;
-template <typename E> concept is_m68k = std::same_as<E, M68K>;
+template <typename E> concept is_m68k = std::same_as<E, M68K> || std::same_as<E, M68KCFv1>;
+template <typename E> concept is_m68kcfv1 = std::same_as<E, M68KCFv1>;
 template <typename E> concept is_sh4le = std::same_as<E, SH4LE>;
 template <typename E> concept is_sh4be = std::same_as<E, SH4BE>;
 template <typename E> concept is_loongarch64 = std::same_as<E, LOONGARCH64>;
@@ -2169,6 +2193,17 @@ struct M68K {
   static constexpr u32 R_TPOFF = R_68K_TLS_TPREL32;
   static constexpr u32 R_DTPMOD = R_68K_TLS_DTPMOD32;
   static constexpr u32 R_FUNCALL[] = { R_68K_PLT32 };
+};
+
+// ColdFire V1 (ISA_A) inherits M68K but uses different PLT stubs that
+// avoid the memory-indirect addressing absent from the ColdFire ISA.
+// PLT uses lea(d16,PC) which limits GOT-PLT distance to ±32 KiB.
+struct M68KCFv1 : M68K {
+  static constexpr std::string_view name = "m68kcfv1";
+  static constexpr u32 page_size = 4096;
+  static constexpr u32 plt_hdr_size = 16;
+  static constexpr u32 plt_size = 14;
+  static constexpr u32 pltgot_size = 8;
 };
 
 struct SH4LE {

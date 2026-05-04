@@ -13,14 +13,21 @@
 // code without too much hassle.
 //
 // https://github.com/rui314/psabi/blob/main/m68k.pdf
+//
+// This file also supports ColdFire V1 (ISA_A), a stripped-down variant
+// of m68k used in embedded MCUs. ColdFire shares EM_68K and all R_68K_*
+// relocations but lacks memory-indirect addressing ([bd, PC]), so it
+// needs different PLT stubs. The ISA variant is encoded in e_flags.
 
-#if MOLD_M68K
+#if MOLD_M68K || MOLD_M68KCFv1
 
 #include "mold.h"
 
 namespace mold {
 
-using E = M68K;
+using E = MOLD_TARGET;
+
+#if MOLD_M68K
 
 template <>
 void write_plt_header(Context<E> &ctx, u8 *buf) {
@@ -56,6 +63,108 @@ void write_pltgot_entry(Context<E> &ctx, u8 *buf, Symbol<E> &sym) {
   memcpy(buf, insn, sizeof(insn));
   *(ub32 *)(buf + 4) = sym.get_got_pltgot_addr(ctx) - sym.get_plt_addr(ctx) - 2;
 }
+
+#endif // MOLD_M68K
+
+// ColdFire V1 PLT stubs avoid memory-indirect addressing by using
+// lea(d16,PC) to load the GOT entry address into %a0, then an
+// indirect jmp. The d16 displacement limits GOT-PLT distance to ±32 KiB.
+
+#if MOLD_M68KCFv1
+
+template <>
+void write_plt_header(Context<E> &ctx, u8 *buf) {
+  static const u8 insn[] = {
+    0x2f, 0x00,             // move.l %d0, -(%sp)
+    0x41, 0xfa, 0, 0,       // lea    (GOTPLT+4, %pc), %a0
+    0x2f, 0x10,             // move.l (%a0), -(%sp)
+    0x59, 0x88,             // addq.l #4, %a0
+    0x20, 0x50,             // movea.l (%a0), %a0
+    0x4e, 0xd0,             // jmp    (%a0)
+    0x4e, 0x71,             // nop
+  };
+
+  memcpy(buf, insn, sizeof(insn));
+  i64 d16 = ctx.gotplt->shdr.sh_addr - ctx.plt->shdr.sh_addr;
+  if (d16 < -32768 || d16 > 32767)
+    Fatal(ctx) << "PLT header: GOTPLT too far from PLT for 16-bit displacement";
+  *(ub16 *)(buf + 4) = d16;
+}
+
+template <>
+void write_plt_entry(Context<E> &ctx, u8 *buf, Symbol<E> &sym) {
+  static const u8 insn[] = {
+    0x20, 0x3c, 0, 0, 0, 0, // move.l #reloc_idx, %d0
+    0x41, 0xfa, 0, 0,        // lea    (GOTPLT_ENTRY, %pc), %a0
+    0x20, 0x50,              // movea.l (%a0), %a0
+    0x4e, 0xd0,              // jmp    (%a0)
+  };
+
+  memcpy(buf, insn, sizeof(insn));
+  *(ub32 *)(buf + 2) = sym.get_plt_idx(ctx) * sizeof(ElfRel<E>);
+  i64 d16 = sym.get_gotplt_addr(ctx) - (sym.get_plt_addr(ctx) + 8);
+  if (d16 < -32768 || d16 > 32767)
+    Fatal(ctx) << sym << ": GOTPLT too far from PLT for 16-bit displacement";
+  *(ub16 *)(buf + 8) = d16;
+}
+
+template <>
+void write_pltgot_entry(Context<E> &ctx, u8 *buf, Symbol<E> &sym) {
+  static const u8 insn[] = {
+    0x41, 0xfa, 0, 0, // lea    (GOT_ENTRY, %pc), %a0
+    0x20, 0x50,       // movea.l (%a0), %a0
+    0x4e, 0xd0,       // jmp    (%a0)
+  };
+
+  memcpy(buf, insn, sizeof(insn));
+  i64 d16 = sym.get_got_pltgot_addr(ctx) - (sym.get_plt_addr(ctx) + 2);
+  if (d16 < -32768 || d16 > 32767)
+    Fatal(ctx) << sym << ": GOT too far from PLTGOT for 16-bit displacement";
+  *(ub16 *)(buf + 2) = d16;
+}
+
+// Merge e_flags. ISA level is promoted numerically (ISA_A_NODIV < ISA_A).
+// Rejects non-ColdFire objects the same way GNU ld does.
+template <>
+u64 get_eflags(Context<E> &ctx) {
+  std::vector<ObjectFile<E> *> objs = ctx.objs;
+  std::erase(objs, ctx.internal_obj);
+
+  if (objs.empty())
+    return EF_M68K_CF_ISA_A;
+
+  u32 ret = 0;
+  for (i64 i = 0; i < (i64)objs.size(); i++) {
+    u32 flags = objs[i]->get_eflags();
+    u32 arch = flags & EF_M68K_ARCH_MASK;
+    u32 isa = flags & EF_M68K_CF_ISA_MASK;
+
+    if (arch & (EF_M68K_CPU32 | EF_M68K_M68000 | EF_M68K_FIDO))
+      Error(ctx) << *objs[i]
+                 << ": cannot link classic m68k/CPU32/FIDO objects with"
+                 << " ColdFire V1 target; use the m68k target instead";
+
+    if (isa > EF_M68K_CF_ISA_A)
+      Error(ctx) << *objs[i]
+                 << ": ColdFire ISA level too high for V1 target;"
+                 << " use the m68k target for ISA_A+ and above";
+
+    u32 ret_mac = ret & EF_M68K_CF_MAC_MASK;
+    u32 in_mac = flags & EF_M68K_CF_MAC_MASK;
+    if (ret_mac && in_mac && ret_mac != in_mac)
+      Error(ctx) << *objs[i]
+                 << ": incompatible MAC/EMAC units";
+
+    u32 cur_isa = ret & EF_M68K_CF_ISA_MASK;
+    if (isa > cur_isa)
+      ret = (ret & ~EF_M68K_CF_ISA_MASK) | isa;
+
+    ret |= flags & (EF_M68K_CF_MAC_MASK | EF_M68K_CF_FLOAT);
+  }
+  return ret;
+}
+
+#endif // MOLD_M68KCFv1
 
 template <>
 void EhFrameSection<E>::apply_eh_reloc(Context<E> &ctx, const ElfRel<E> &rel,

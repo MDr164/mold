@@ -157,8 +157,13 @@ static std::string_view get_elf_type(u8 *buf) {
     return S390X::name;
   case EM_SPARC64:
     return SPARC64::name;
-  case EM_68K:
+  case EM_68K: {
+    u32 flags = ehdr_be->e_flags;
+    u32 isa = flags & EF_M68K_CF_ISA_MASK;
+    if (isa == EF_M68K_CF_ISA_A_NODIV || isa == EF_M68K_CF_ISA_A)
+      return M68KCFv1::name;
     return M68K::name;
+  }
   case EM_SH:
     return is_le ? SH4LE::name : SH4BE::name;
   case EM_LOONGARCH:

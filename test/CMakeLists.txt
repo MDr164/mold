@@ -186,6 +186,13 @@ if(${MACHINE} STREQUAL "m68k" OR (HAS_qemu-m68k AND HAS_m68k-linux-gnu-gcc))
   add_target(m68k m68k-linux-gnu)
 endif()
 
+# ColdFire V1 (ISA_A) reuses qemu-m68k and m68k-linux-gnu-gcc with -mcpu=5206.
+# The CPU parameter is passed to tests via the $CPU env var; common.inc
+# appends -mcpu=$CPU to the compiler when TRIPLE=m68k-linux-gnu and CPU is set.
+if(HAS_qemu-m68k AND HAS_m68k-linux-gnu-gcc)
+  add_target(m68kcfv1 m68k-linux-gnu 5206)
+endif()
+
 if(${MACHINE} STREQUAL "loongarch64" OR (HAS_qemu-loongarch64 AND HAS_loongarch64-linux-gnu-gcc))
   add_target(loongarch64 loongarch64-linux-gnu)
 endif()

@@ -67,6 +67,9 @@ int redo_main(std::string_view target, int argc, char **argv) {
   if constexpr (HAVE_TARGET_M68K)
     if (target == M68K::name)
       return mold_main<M68K>(argc, argv);
+  if constexpr (HAVE_TARGET_M68KCFv1)
+    if (target == M68KCFv1::name)
+      return mold_main<M68KCFv1>(argc, argv);
   if constexpr (HAVE_TARGET_SH4LE)
     if (target == SH4LE::name)
       return mold_main<SH4LE>(argc, argv);

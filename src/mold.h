@@ -2191,6 +2191,8 @@ public:
 
 template <> u64 get_eflags(Context<PPC64V2> &ctx);
 
+template <> u64 get_eflags(Context<M68KCFv1> &ctx);
+
 //
 // main.cc
 //

@@ -397,6 +397,15 @@ but as `-o magic`.
 * `-m` _target_:
   Choose a _target_.
 
+  The `m68kcfv1elf` emulation targets ColdFire V1 (ISA_A) processors.
+  ColdFire shares `EM_68K` and all `R_68K_*` relocations with classic m68k
+  but lacks memory-indirect addressing, so PLT stubs use `lea(d16,PC)`
+  instead (limiting GOT-PLT distance to ±32 KiB). The ISA variant is
+  distinguished by `e_flags`. When merging flags, ISA level is promoted
+  numerically (`ISA_A_NODIV` + `ISA_A` → `ISA_A`); mixing with ISA_A+
+  or above, classic m68k, CPU32, FIDO, or incompatible MAC/EMAC units is
+  an error. Use `m68kelf` for classic m68k or higher ColdFire variants.
+
 * `-o` _file_, `--output`=_file_:
   Use _file_ as the output file name instead of the default name `a.out`.
 
